@@ -479,7 +479,7 @@ wheels = [
 
 [[package]]
 name = "kryten-py"
-version = "0.18.1"
+version = "0.18.2+pilot.checkout"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

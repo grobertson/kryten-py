@@ -263,3 +263,9 @@ Supported in JSON/YAML files using `${VAR_NAME}` syntax.
 - [x] **Real-World Examples:** Usage examples provided for key patterns.
 - [x] **Cross-Referencing:** Related methods (e.g., `connect`/`disconnect`) are grouped.
 - [x] **Machine-Readable:** Markdown structure with code blocks and tables.
+
+## Pilot checkout contracts
+
+Import `CheckoutActor`, `sign_context`, `verify_context`, `validate_arguments`,
+and `parse_confirmation` from `kryten.checkout`. Trusted live-event brokers sign
+requests; model-supplied identity never enters the signer. See COMMAND_PROTOCOL.md.

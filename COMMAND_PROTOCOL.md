@@ -95,3 +95,20 @@ async with KrytenClient(config) as client:
         body="Hello humans"
     )
 ```
+
+## Signed library checkout commands (pilot)
+
+Webqueue owns `kryten.webqueue.command`. Requests contain `command`, strict
+`arguments`, and `actor_context`. Commands: `search_library` (`query`),
+`quote_queue_item` (`item_token`), `confirm_queue_quote` (`code`),
+`cancel_queue_quote` (`code`), `get_queue_request_status` (no arguments).
+Replies use `{service: webqueue, command, success, data}`. Identity and prices
+are never model arguments. `kryten.checkout` defines canonical HMAC actor
+context bound to the operation, argument digest, live event, bot and room.
+Tickets last60seconds; source events must be at most120seconds old.
+
+Economy `spending.queue` accepts additive `expected_cost_z`; checkout always
+supplies it. Price changes reject without a debit. Request IDs bind actor,
+channel, tier, duration and expected price. `spending.queue_status` accepts
+username/request_id and returns charged/refunded/not_found without balances.
+Queue spending and refunds now atomically book retry IDs, ledger and counters.

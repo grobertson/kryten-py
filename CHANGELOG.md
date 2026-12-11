@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2+pilot.checkout] - 2026-12-11
+
+- Add strict signed actor context and whole-message checkout confirmation contracts.
+
 - Add strict, typed version-1 Console Robot request/reply fixtures and identity
   validators on the existing `kryten.robot.command` subject.
 - Add `KrytenClient.get_live_user(...)` and `send_pm_confirmed(...)`. Lookups
