@@ -160,7 +160,11 @@ async def kv_get(
 
 
 async def kv_put(
-    kv_store: Any, key: str, value: Any, as_json: bool = False, logger: logging.Logger | None = None
+    kv_store: Any,
+    key: str,
+    value: Any,
+    as_json: bool = False,
+    logger: logging.Logger | None = None,
 ) -> bool:
     """Put a value into KeyValue store.
 
@@ -200,7 +204,9 @@ async def kv_put(
         return False
 
 
-async def kv_delete(kv_store: Any, key: str, logger: logging.Logger | None = None) -> bool:
+async def kv_delete(
+    kv_store: Any, key: str, logger: logging.Logger | None = None
+) -> bool:
     """Delete a key from KeyValue store.
 
     Args:

@@ -7,7 +7,16 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from kryten.config import KrytenConfig
+from kryten.console_contract import ConsoleLiveUserResult, ConsoleLiveUserUnavailable
+from kryten.exceptions import KrytenConnectionError, KrytenValidationError
 from kryten.health import ChannelInfo, HealthStatus
+from kryten.jetstream import (
+    JetStreamConsumer,
+    JetStreamDelivery,
+    JetStreamReceipt,
+    encode_payload,
+    require_timeout,
+)
 from kryten.models import (
     ChangeMediaEvent,
     ChatMessageEvent,
@@ -16,6 +25,48 @@ from kryten.models import (
     UserJoinEvent,
     UserLeaveEvent,
 )
+
+
+class MockDurablePullConsumer:
+    def __init__(
+        self, messages: list[tuple[str, bytes]], deliveries: dict[int, int], acked: set[int]
+    ) -> None:
+        self._messages = messages
+        self._deliveries = deliveries
+        self._acked = acked
+        self._pending: set[int] = set()
+        self._closed = False
+
+    def _delivery(self, sequence: int, subject: str, data: bytes) -> JetStreamDelivery:
+        async def ack(_timeout: float) -> None:
+            self._acked.add(sequence)
+            self._pending.discard(sequence)
+
+        async def nak(_delay: float | None) -> None:
+            self._pending.discard(sequence)
+
+        return JetStreamDelivery(subject, data, sequence, self._deliveries[sequence], ack, nak)
+
+    async def fetch(self, batch: int = 1, timeout: float = 1.0) -> list[JetStreamDelivery]:
+        require_timeout(timeout)
+        if batch < 1:
+            raise ValueError("batch must be positive")
+        if self._closed:
+            raise KrytenConnectionError("Consumer binding is closed")
+        found = []
+        for sequence, (subject, data) in enumerate(self._messages, 1):
+            if sequence in self._acked or sequence in self._pending:
+                continue
+            self._deliveries[sequence] = self._deliveries.get(sequence, 0) + 1
+            self._pending.add(sequence)
+            found.append(self._delivery(sequence, subject, data))
+            if len(found) == batch:
+                break
+        return found
+
+    async def close(self) -> None:
+        self._closed = True
+        self._pending.clear()
 
 
 class MockKrytenClient:
@@ -58,6 +109,11 @@ class MockKrytenClient:
 
         # Mock state
         self._connected = False
+        self._jetstream_messages: dict[str, list[tuple[str, bytes]]] = {}
+        self._jetstream_ids: dict[tuple[str, str], int] = {}
+        self._jetstream_deliveries: dict[tuple[str, str], dict[int, int]] = {}
+        self._jetstream_acks: dict[tuple[str, str], set[int]] = {}
+        self._jetstream_bindings: list[MockDurablePullConsumer] = []
         self._handlers: dict[str, list[tuple[Callable[[Any], Any], str | None, str | None]]] = {}
         self._published_commands: list[dict[str, Any]] = []
         self._running = False
@@ -81,7 +137,47 @@ class MockKrytenClient:
     async def disconnect(self) -> None:
         """Mock disconnect."""
         self._connected = False
+        for binding in self._jetstream_bindings:
+            await binding.close()
+        self._jetstream_bindings.clear()
         self.logger.info("Mock client disconnected")
+
+    async def publish_jetstream(
+        self,
+        subject: str,
+        data: bytes | str | dict[str, Any],
+        *,
+        stream: str,
+        message_id: str,
+        timeout: float = 2.0,
+    ) -> JetStreamReceipt:
+        if not self._connected:
+            raise KrytenConnectionError("Not connected to NATS")
+        if not stream or not message_id.strip() or "\r" in message_id or "\n" in message_id:
+            raise KrytenValidationError("A stream and a valid stable message ID are required")
+        require_timeout(timeout)
+        key = (stream, message_id)
+        if key in self._jetstream_ids:
+            return JetStreamReceipt(stream, self._jetstream_ids[key], True)
+        messages = self._jetstream_messages.setdefault(stream, [])
+        messages.append((subject, encode_payload(data)))
+        sequence = len(messages)
+        self._jetstream_ids[key] = sequence
+        return JetStreamReceipt(stream, sequence, False)
+
+    async def bind_jetstream_consumer(self, stream: str, durable: str) -> JetStreamConsumer:
+        if not self._connected:
+            raise KrytenConnectionError("Not connected to NATS")
+        if not stream or not durable:
+            raise KrytenValidationError("A stream and durable consumer name are required")
+        key = (stream, durable)
+        binding = MockDurablePullConsumer(
+            self._jetstream_messages.setdefault(stream, []),
+            self._jetstream_deliveries.setdefault(key, {}),
+            self._jetstream_acks.setdefault(key, set()),
+        )
+        self._jetstream_bindings.append(binding)
+        return binding
 
     async def __aenter__(self) -> "MockKrytenClient":
         """Context manager entry."""
@@ -151,6 +247,36 @@ class MockKrytenClient:
     ) -> str:
         """Mock send PM command."""
         return self._record_command(channel, "pm", {"to": username, "message": message}, domain)
+
+    async def get_live_user(
+        self,
+        channel: str,
+        username: str,
+        *,
+        domain: str,
+        timeout: float = 2.0,
+    ) -> ConsoleLiveUserResult:
+        """Mock clients fail closed unless a live roster fixture is added."""
+        return ConsoleLiveUserUnavailable(status="unavailable")
+
+    async def send_pm_confirmed(
+        self,
+        channel: str,
+        username: str,
+        message: str,
+        *,
+        domain: str,
+        timeout: float = 2.0,
+    ) -> bool:
+        """Record the scoped mock dispatch and confirm its simulated send."""
+        self._record_command(
+            channel,
+            "console.send_pm",
+            {"username": username, "message": message},
+            domain,
+            service="robot",
+        )
+        return True
 
     async def add_media(
         self,
@@ -318,7 +444,8 @@ class MockKrytenClient:
         _ = timeout
         self._record_command(channel, f"economy.{command}", payload, None)
         return cast(
-            dict[str, Any], self._economy_responses.get(command, {"success": True, "data": {}})
+            dict[str, Any],
+            self._economy_responses.get(command, {"success": True, "data": {}}),
         )
 
     def health(self) -> HealthStatus:

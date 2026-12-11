@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add strict, typed version-1 Console Robot request/reply fixtures and identity
+  validators on the existing `kryten.robot.command` subject.
+- Add `KrytenClient.get_live_user(...)` and `send_pm_confirmed(...)`. Lookups
+  enforce exact command/domain/channel reply identity and fail closed as
+  unavailable; confirmed PM dispatch requires Robot's `sent` reply and never
+  implies recipient receipt. Legacy `send_pm` remains publication-only.
+
+## [0.18.1] - 2026-11-24
+
+### Fixed
+
+- Wait for broker confirmation before reporting a request/reply subscription ready.
+
+## [0.18.0] - 2026-11-23
+
+### Added
+
+- Added durable JetStream publish receipts and explicit-ack pull consumers to KrytenClient.
+
+## [0.17.5] - 2026-09-22
+
+### Added
+
+- `KrytenClient.set_emotes(channel, emotes, domain=None)` — replaces the entire
+  channel emote list in a single `setEmotes` robot command/socket event, instead of
+  one `updateEmote` round-trip per item. Use this for bulk restore/import; the
+  existing `import_emotes()` loops one item at a time with no throttling and can
+  flood/disconnect the CyTube connection on large lists.
+
+### Changed
+
+- `import_emotes()` docstring now warns callers to prefer `set_emotes()` for
+  anything beyond a handful of emotes.
+
 ## [0.17.4] - 2026-08-11
 
 ### Changed

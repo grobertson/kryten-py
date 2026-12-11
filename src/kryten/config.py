@@ -41,8 +41,12 @@ class NatsConfig(BaseModel):
     tls_key: str | None = Field(None, description="Path to TLS client key")
     tls_ca: str | None = Field(None, description="Path to TLS CA certificate")
     connect_timeout: int = Field(10, description="Connection timeout in seconds", ge=1)
-    reconnect_time_wait: int = Field(2, description="Seconds between reconnection attempts", ge=1)
-    max_reconnect_attempts: int = Field(-1, description="Max reconnect attempts (-1 = infinite)")
+    reconnect_time_wait: int = Field(
+        2, description="Seconds between reconnection attempts", ge=1
+    )
+    max_reconnect_attempts: int = Field(
+        -1, description="Max reconnect attempts (-1 = infinite)"
+    )
     ping_interval: int = Field(120, description="Ping interval in seconds", ge=1)
 
     @field_validator("servers")
@@ -121,10 +125,16 @@ class ServiceConfig(BaseModel):
 
     name: str = Field(..., description="Service name for lifecycle events")
     version: str = Field("1.0.0", description="Service version string")
-    enable_lifecycle: bool = Field(True, description="Auto-publish startup/shutdown events")
+    enable_lifecycle: bool = Field(
+        True, description="Auto-publish startup/shutdown events"
+    )
     enable_heartbeat: bool = Field(True, description="Publish periodic heartbeats")
-    heartbeat_interval: int = Field(30, description="Heartbeat interval in seconds", ge=5, le=300)
-    enable_discovery: bool = Field(True, description="Respond to service discovery polls")
+    heartbeat_interval: int = Field(
+        30, description="Heartbeat interval in seconds", ge=5, le=300
+    )
+    enable_discovery: bool = Field(
+        True, description="Respond to service discovery polls"
+    )
     health_port: int | None = Field(None, description="Port for health endpoint")
     health_path: str = Field("/health", description="Path for health endpoint")
     metrics_port: int | None = Field(
@@ -164,17 +174,26 @@ class KrytenConfig(BaseModel):
     """
 
     nats: NatsConfig = Field(..., description="NATS connection settings")
-    channels: list[ChannelConfig] = Field(..., description="List of CyTube channels to connect to")
+    channels: list[ChannelConfig] = Field(
+        ..., description="List of CyTube channels to connect to"
+    )
     service: ServiceConfig | None = Field(
         None, description="Service identity and lifecycle settings"
     )
     metrics: MetricsConfig | None = Field(
-        None, description="Metrics server configuration (auto-populates service endpoints)"
+        None,
+        description="Metrics server configuration (auto-populates service endpoints)",
     )
     retry_attempts: int = Field(3, description="Command retry attempts", ge=0, le=10)
-    retry_delay: float = Field(1.0, description="Initial retry delay in seconds", ge=0.1)
-    handler_timeout: float = Field(30.0, description="Max handler execution time", ge=1.0)
-    max_concurrent_handlers: int = Field(1000, description="Max concurrent handlers", ge=1)
+    retry_delay: float = Field(
+        1.0, description="Initial retry delay in seconds", ge=0.1
+    )
+    handler_timeout: float = Field(
+        30.0, description="Max handler execution time", ge=1.0
+    )
+    max_concurrent_handlers: int = Field(
+        1000, description="Max concurrent handlers", ge=1
+    )
     log_level: str = Field("INFO", description="Logging level")
     chat_min_delay: float = Field(
         1.0,

@@ -13,15 +13,36 @@ from typing import Any, cast
 
 import nats
 from nats.aio.client import Client as NATSClient
+from nats.errors import Error as NatsError
+from nats.errors import TimeoutError as NatsTimeout
+from nats.js.api import AckPolicy
 
 from kryten import __version__
 from kryten.config import KrytenConfig
+from kryten.console_contract import (
+    ROBOT_CONSOLE_COMMAND_SUBJECT,
+    ConsoleLiveUserRequest,
+    ConsoleLiveUserResult,
+    ConsoleLiveUserUnavailable,
+    ConsoleSendPmRequest,
+    confirmed_console_pm_dispatch,
+    parse_console_live_user_reply,
+    parse_console_robot_request,
+)
 from kryten.exceptions import (
     KrytenConnectionError,
+    KrytenTimeoutError,
     KrytenValidationError,
     PublishError,
 )
 from kryten.health import ChannelInfo, HealthStatus
+from kryten.jetstream import (
+    DurablePullConsumer,
+    JetStreamConsumer,
+    JetStreamReceipt,
+    encode_payload,
+    require_timeout,
+)
 from kryten.kv_store import (
     get_kv_store,
     get_or_create_kv_store,
@@ -561,6 +582,53 @@ class KrytenClient:
         except Exception as e:
             raise PublishError(f"Failed to publish to {subject}: {e}") from e
 
+    async def publish_jetstream(
+        self,
+        subject: str,
+        data: bytes | str | dict[str, Any],
+        *,
+        stream: str,
+        message_id: str,
+        timeout: float = 2.0,
+    ) -> JetStreamReceipt:
+        """Publish to the expected stream and await its persistence receipt."""
+        if self._nats is None:
+            raise KrytenConnectionError("Not connected to NATS")
+        if not stream or not message_id.strip() or "\r" in message_id or "\n" in message_id:
+            raise KrytenValidationError("A stream and a valid stable message ID are required")
+        require_timeout(timeout)
+        try:
+            receipt = await self._nats.jetstream().publish(
+                subject,
+                encode_payload(data),
+                stream=stream,
+                headers={"Nats-Msg-Id": message_id},
+                timeout=timeout,
+            )
+        except NatsTimeout as error:
+            message = "JetStream receipt timed out. Retry with the same message ID."
+            raise KrytenTimeoutError(message) from error
+        except NatsError as error:
+            raise PublishError(f"JetStream publish to {subject} failed: {error}") from error
+        return JetStreamReceipt(receipt.stream, receipt.seq, bool(receipt.duplicate))
+
+    async def bind_jetstream_consumer(self, stream: str, durable: str) -> JetStreamConsumer:
+        """Bind to an existing durable pull consumer with explicit acknowledgments."""
+        if self._nats is None:
+            raise KrytenConnectionError("Not connected to NATS")
+        if not stream or not durable:
+            raise KrytenValidationError("A stream and durable consumer name are required")
+        js = self._nats.jetstream()
+        info = await js.consumer_info(stream, durable)
+        if (
+            info.config.deliver_subject
+            or info.config.ack_policy != AckPolicy.EXPLICIT
+            or info.config.durable_name != durable
+        ):
+            message = "Consumer must be durable, pull-based, and explicitly acknowledged"
+            raise KrytenValidationError(message)
+        return DurablePullConsumer(await js.pull_subscribe_bind(stream=stream, durable=durable))
+
     # Command Publishing - Chat
 
     async def _throttle_chat(self) -> None:
@@ -654,7 +722,7 @@ class KrytenClient:
             "command": type,
             "args": args,
             "meta": {
-                "source": self.config.service.name if self.config.service else "kryten-client",
+                "source": (self.config.service.name if self.config.service else "kryten-client"),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "domain": domain,
                 "channel": channel,
@@ -702,7 +770,11 @@ class KrytenClient:
         """
         await self._throttle_chat()
         return await self.__send_command(
-            service="robot", type="say", body={"message": message}, domain=domain, channel=channel
+            service="robot",
+            type="say",
+            body={"message": message},
+            domain=domain,
+            channel=channel,
         )
 
     async def send_pm(
@@ -722,6 +794,79 @@ class KrytenClient:
             domain=domain,
             channel=channel,
         )
+
+    async def get_live_user(
+        self,
+        channel: str,
+        username: str,
+        *,
+        domain: str,
+        timeout: float = 2.0,
+    ) -> ConsoleLiveUserResult:
+        """Return a fresh scoped live-user result or fail closed as unavailable.
+
+        The result is suitable for authorization only while ``online``. Offline
+        means the matching Robot has a complete current roster, while unavailable
+        covers transport, roster-readiness, and reply-validation failures.
+        """
+        try:
+            parsed = parse_console_robot_request(
+                {
+                    "service": "robot",
+                    "command": "console.live_user",
+                    "domain": domain,
+                    "channel": channel,
+                    "username": username,
+                }
+            )
+            if not isinstance(parsed, ConsoleLiveUserRequest):
+                return ConsoleLiveUserUnavailable(status="unavailable")
+
+            reply = await self.nats_request(
+                ROBOT_CONSOLE_COMMAND_SUBJECT, parsed.model_dump(), timeout
+            )
+            return parse_console_live_user_reply(parsed, reply)
+        except Exception:
+            self.logger.warning("Scoped live-user result unavailable for %s/%s", domain, channel)
+            return ConsoleLiveUserUnavailable(status="unavailable")
+
+    async def send_pm_confirmed(
+        self,
+        channel: str,
+        username: str,
+        message: str,
+        *,
+        domain: str,
+        timeout: float = 2.0,
+    ) -> bool:
+        """Return true only when Robot confirms the CyTube socket emit.
+
+        A true result does not confirm receipt by the user. Legacy ``send_pm``
+        remains publication-only and intentionally retains its old semantics.
+        """
+        try:
+            await self._throttle_chat()
+            parsed = parse_console_robot_request(
+                {
+                    "service": "robot",
+                    "command": "console.send_pm",
+                    "domain": domain,
+                    "channel": channel,
+                    "username": username,
+                    "message": message,
+                }
+            )
+            if not isinstance(parsed, ConsoleSendPmRequest):
+                return False
+
+            reply = await self.nats_request(
+                ROBOT_CONSOLE_COMMAND_SUBJECT, parsed.model_dump(), timeout
+            )
+            return confirmed_console_pm_dispatch(parsed, reply)
+        except Exception:
+            # Never log the request or exception: the message can contain an OTP.
+            self.logger.warning("Scoped private-message dispatch could not be confirmed")
+            return False
 
     # Command Publishing - Playlist
 
@@ -769,7 +914,7 @@ class KrytenClient:
             "service": "robot",
             "args": {"type": media_type, "id": media_id, "pos": position, "temp": temp},
             "meta": {
-                "source": self.config.service.name if self.config.service else "kryten-client",
+                "source": (self.config.service.name if self.config.service else "kryten-client"),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "domain": domain,
                 "channel": channel,
@@ -2296,7 +2441,14 @@ class KrytenClient:
 
         try:
             msg_id = await self.add_filter(
-                channel, name, source, flags, replace, filterlinks, active, domain=domain
+                channel,
+                name,
+                source,
+                flags,
+                replace,
+                filterlinks,
+                active,
+                domain=domain,
             )
             return {"success": True, "message_id": msg_id}
         except Exception as e:
@@ -3377,6 +3529,42 @@ class KrytenClient:
             raise ValueError(f"Failed to get emotes: {error}")
         return cast(list[dict[str, Any]], response.get("data", {}).get("emotes", []))
 
+    async def set_emotes(
+        self,
+        channel: str,
+        emotes: list[dict[str, str]],
+        *,
+        domain: str | None = None,
+    ) -> str:
+        """Replace the entire channel emote list in a single request.
+
+        Unlike :meth:`import_emotes` (which sends one ``updateEmote`` socket
+        event per item in a loop), this sends the whole list in one
+        ``setEmotes`` command — safe for bulk restore/import without flooding
+        the CyTube connection or risking a mid-import disconnect.
+
+        Requires rank 3+ (admin).
+
+        Args:
+            channel: Channel name
+            emotes: List of emote dicts with keys: name, image. Names must
+                include the leading '#'.
+            domain: Optional domain override
+
+        Returns:
+            Message ID of the published command
+
+        Example:
+            >>> await client.set_emotes("lounge", [{"name": "#kappa", "image": "https://example.com/e.gif"}])
+        """
+        return await self.__send_command(
+            service="robot",
+            channel=channel,
+            type="setEmotes",
+            body={"emotes": emotes},
+            domain=domain,
+        )
+
     async def import_emotes(
         self,
         channel: str,
@@ -3384,7 +3572,14 @@ class KrytenClient:
         *,
         domain: str | None = None,
     ) -> list[str]:
-        """Bulk import emotes to a channel.
+        """Bulk import emotes to a channel, one at a time.
+
+        .. warning::
+            This sends one ``updateEmote`` socket event per item with no
+            throttling. For more than a handful of emotes, prefer
+            :meth:`set_emotes`, which sends the whole list in a single
+            request and does not risk flooding/disconnecting the CyTube
+            connection.
 
         Each emote dict should have 'name', 'image', and optionally 'source'.
 
@@ -3487,8 +3682,13 @@ class KrytenClient:
                     await nats_client.publish(msg.reply, error_response)
 
         # Subscribe with our wrapper
-        sub = await self._nats.subscribe(subject, cb=nats_handler)
+        sub = await nats_client.subscribe(subject, cb=nats_handler)
         self._subscriptions.append(sub)
+        try:
+            await nats_client.flush(timeout=2)
+        except Exception:
+            await self.unsubscribe(sub)
+            raise
         self.logger.info("Subscribed to request-reply subject: %s", subject)
 
         return sub

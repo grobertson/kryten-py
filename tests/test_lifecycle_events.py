@@ -5,6 +5,7 @@ import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+
 from kryten.lifecycle_events import LifecycleEventPublisher
 
 
@@ -96,7 +97,8 @@ class TestLifecycleEventPublisher:
         assert lifecycle_publisher_minimal.is_running
         # Only restart notices subscription
         mock_nats_client.subscribe.assert_called_once_with(
-            "kryten.lifecycle.group.restart", cb=lifecycle_publisher_minimal._handle_restart_notice
+            "kryten.lifecycle.group.restart",
+            cb=lifecycle_publisher_minimal._handle_restart_notice,
         )
 
     async def test_start_already_running(self, lifecycle_publisher, mock_logger):
@@ -104,7 +106,9 @@ class TestLifecycleEventPublisher:
         await lifecycle_publisher.start()
         await lifecycle_publisher.start()  # Second start
 
-        mock_logger.warning.assert_called_with("Lifecycle event publisher already running")
+        mock_logger.warning.assert_called_with(
+            "Lifecycle event publisher already running"
+        )
 
     async def test_stop(self, lifecycle_publisher):
         """Test stopping the publisher."""
@@ -122,7 +126,9 @@ class TestLifecycleEventPublisher:
         mock_sub.unsubscribe.assert_called_once()
         mock_discovery_sub.unsubscribe.assert_called_once()
 
-    async def test_publish_startup(self, lifecycle_publisher, mock_nats_client, mock_logger):
+    async def test_publish_startup(
+        self, lifecycle_publisher, mock_nats_client, mock_logger
+    ):
         """Test publishing startup event."""
         await lifecycle_publisher.start()
         await lifecycle_publisher.publish_startup(domain="cytu.be", channel="test")
@@ -156,7 +162,9 @@ class TestLifecycleEventPublisher:
     async def test_publish_connected(self, lifecycle_publisher, mock_nats_client):
         """Test publishing connected event."""
         await lifecycle_publisher.start()
-        await lifecycle_publisher.publish_connected("NATS", servers=["nats://localhost:4222"])
+        await lifecycle_publisher.publish_connected(
+            "NATS", servers=["nats://localhost:4222"]
+        )
 
         call_args = mock_nats_client.publish.call_args
         subject = call_args[0][0]
@@ -169,7 +177,9 @@ class TestLifecycleEventPublisher:
     async def test_publish_disconnected(self, lifecycle_publisher, mock_nats_client):
         """Test publishing disconnected event."""
         await lifecycle_publisher.start()
-        await lifecycle_publisher.publish_disconnected("CyTube", reason="Connection lost")
+        await lifecycle_publisher.publish_disconnected(
+            "CyTube", reason="Connection lost"
+        )
 
         call_args = mock_nats_client.publish.call_args
         subject = call_args[0][0]
@@ -220,7 +230,9 @@ class TestLifecycleEventPublisher:
         assert callback_data is not None
         assert callback_data["reason"] == "Test restart"
 
-    async def test_handle_invalid_restart_notice(self, lifecycle_publisher, mock_logger):
+    async def test_handle_invalid_restart_notice(
+        self, lifecycle_publisher, mock_logger
+    ):
         """Test handling invalid restart notice JSON."""
         await lifecycle_publisher.start()
 
@@ -301,7 +313,9 @@ class TestHeartbeat:
         if publisher.is_running:
             await publisher.stop()
 
-    async def test_heartbeat_loop_publishes(self, heartbeat_publisher, mock_nats_client):
+    async def test_heartbeat_loop_publishes(
+        self, heartbeat_publisher, mock_nats_client
+    ):
         """Test that heartbeat loop publishes periodic heartbeats."""
         await heartbeat_publisher.start()
 
@@ -312,7 +326,9 @@ class TestHeartbeat:
 
         # Should have published at least one heartbeat
         heartbeat_calls = [
-            call for call in mock_nats_client.publish.call_args_list if "heartbeat" in call[0][0]
+            call
+            for call in mock_nats_client.publish.call_args_list
+            if "heartbeat" in call[0][0]
         ]
         assert len(heartbeat_calls) >= 1
 

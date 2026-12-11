@@ -4,6 +4,7 @@ import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+
 from kryten.kv_store import (
     get_kv_store,
     get_or_create_kv_store,
@@ -137,7 +138,9 @@ class TestKVGet:
         entry.value = b"not valid json"
         kv.get.return_value = entry
 
-        result = await kv_get(kv, "bad_json", default={}, parse_json=True, logger=mock_logger)
+        result = await kv_get(
+            kv, "bad_json", default={}, parse_json=True, logger=mock_logger
+        )
 
         assert result == {}
         mock_logger.error.assert_called()

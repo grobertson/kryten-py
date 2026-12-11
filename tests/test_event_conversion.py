@@ -1,6 +1,7 @@
 """Tests for event conversion from RawEvent to typed events."""
 
 import pytest
+
 from kryten import MockKrytenClient
 from kryten.models import (
     ChangeMediaEvent,
@@ -66,7 +67,12 @@ async def test_chatmsg_conversion_flat_structure(mock_config):
     async with client:
         await client.simulate_event(
             "chatmsg",
-            {"username": "bob", "message": "Hi there!", "rank": 1, "time": 1234567890000},
+            {
+                "username": "bob",
+                "message": "Hi there!",
+                "rank": 1,
+                "time": 1234567890000,
+            },
         )
 
         import asyncio

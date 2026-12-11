@@ -42,13 +42,19 @@ class HealthStatus(BaseModel):
         ...,
         description="Connection state: connected, connecting, disconnected, error",
     )
-    uptime_seconds: float = Field(..., description="Seconds since connection established")
+    uptime_seconds: float = Field(
+        ..., description="Seconds since connection established"
+    )
     channels: list[str] = Field(..., description="List of connected channels")
     events_received: int = Field(..., description="Total events received")
     commands_sent: int = Field(..., description="Total commands sent")
     errors: int = Field(..., description="Total errors encountered")
-    avg_event_latency_ms: float = Field(..., description="Average event processing time")
-    last_event_time: datetime | None = Field(None, description="Timestamp of last event")
+    avg_event_latency_ms: float = Field(
+        ..., description="Average event processing time"
+    )
+    last_event_time: datetime | None = Field(
+        None, description="Timestamp of last event"
+    )
     handlers_registered: int = Field(..., description="Number of event handlers")
 
 

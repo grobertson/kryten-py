@@ -29,7 +29,32 @@ except PackageNotFoundError:
     __version__ = "0.0.0"
 
 from kryten.client import KrytenClient
-from kryten.config import ChannelConfig, KrytenConfig, MetricsConfig, NatsConfig, ServiceConfig
+from kryten.config import (
+    ChannelConfig,
+    KrytenConfig,
+    MetricsConfig,
+    NatsConfig,
+    ServiceConfig,
+)
+from kryten.console_contract import (
+    CONSOLE_PROTOCOL_VERSION,
+    ROBOT_CONSOLE_COMMAND_SUBJECT,
+    ConsoleLiveUserOffline,
+    ConsoleLiveUserOnline,
+    ConsoleLiveUserReply,
+    ConsoleLiveUserRequest,
+    ConsoleLiveUserResult,
+    ConsoleLiveUserUnavailable,
+    ConsolePmSent,
+    ConsoleRobotErrorReply,
+    ConsoleRobotReply,
+    ConsoleRobotRequest,
+    ConsoleSendPmReply,
+    ConsoleSendPmRequest,
+    confirmed_console_pm_dispatch,
+    parse_console_live_user_reply,
+    parse_console_robot_request,
+)
 from kryten.exceptions import (
     HandlerError,
     KrytenConnectionError,
@@ -39,6 +64,7 @@ from kryten.exceptions import (
     PublishError,
 )
 from kryten.health import ChannelInfo, HealthStatus
+from kryten.jetstream import JetStreamConsumer, JetStreamDelivery, JetStreamReceipt
 from kryten.kv_store import (
     get_kv_store,
     get_or_create_kv_store,
@@ -64,6 +90,27 @@ __all__ = [
     # Core client
     "KrytenClient",
     "MockKrytenClient",
+    "JetStreamConsumer",
+    "JetStreamDelivery",
+    "JetStreamReceipt",
+    # Frozen Console/Robot wire contracts
+    "CONSOLE_PROTOCOL_VERSION",
+    "ROBOT_CONSOLE_COMMAND_SUBJECT",
+    "ConsoleLiveUserOffline",
+    "ConsoleLiveUserOnline",
+    "ConsoleLiveUserReply",
+    "ConsoleLiveUserRequest",
+    "ConsoleLiveUserResult",
+    "ConsoleLiveUserUnavailable",
+    "ConsolePmSent",
+    "ConsoleRobotErrorReply",
+    "ConsoleRobotReply",
+    "ConsoleRobotRequest",
+    "ConsoleSendPmReply",
+    "ConsoleSendPmRequest",
+    "confirmed_console_pm_dispatch",
+    "parse_console_live_user_reply",
+    "parse_console_robot_request",
     # Configuration
     "KrytenConfig",
     "NatsConfig",

@@ -149,7 +149,9 @@ class LifecycleEventPublisher:
             )
             self._logger.info("Subscribed to groupwide restart notices")
         except Exception as e:
-            self._logger.error("Failed to subscribe to restart notices: %s", e, exc_info=True)
+            self._logger.error(
+                "Failed to subscribe to restart notices: %s", e, exc_info=True
+            )
 
         # Subscribe to service discovery polls
         if self._enable_discovery:
@@ -159,12 +161,16 @@ class LifecycleEventPublisher:
                 )
                 self._logger.info("Subscribed to service discovery polls")
             except Exception as e:
-                self._logger.error("Failed to subscribe to discovery polls: %s", e, exc_info=True)
+                self._logger.error(
+                    "Failed to subscribe to discovery polls: %s", e, exc_info=True
+                )
 
         # Start heartbeat task
         if self._enable_heartbeat:
             self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
-            self._logger.info("Started heartbeat task (interval: %ds)", self._heartbeat_interval)
+            self._logger.info(
+                "Started heartbeat task (interval: %ds)", self._heartbeat_interval
+            )
 
     async def stop(self) -> None:
         """Stop lifecycle event publisher and heartbeat task."""
@@ -252,7 +258,9 @@ class LifecycleEventPublisher:
                 try:
                     await self._restart_callback(data)
                 except Exception as e:
-                    self._logger.error("Error in restart callback: %s", e, exc_info=True)
+                    self._logger.error(
+                        "Error in restart callback: %s", e, exc_info=True
+                    )
 
         except json.JSONDecodeError as e:
             self._logger.error("Invalid restart notice JSON: %s", e)
@@ -332,7 +340,9 @@ class LifecycleEventPublisher:
         except Exception as e:
             self._logger.error("Failed to publish startup event: %s", e, exc_info=True)
 
-    async def publish_shutdown(self, reason: str = "Normal shutdown", **extra_data: Any) -> None:
+    async def publish_shutdown(
+        self, reason: str = "Normal shutdown", **extra_data: Any
+    ) -> None:
         """Publish service shutdown event.
 
         Args:
@@ -388,7 +398,9 @@ class LifecycleEventPublisher:
             await self._nats.publish(subject, data_bytes)
             self._logger.debug("Published connected event to %s", subject)
         except Exception as e:
-            self._logger.error("Failed to publish connected event: %s", e, exc_info=True)
+            self._logger.error(
+                "Failed to publish connected event: %s", e, exc_info=True
+            )
 
     async def publish_disconnected(
         self, target: str, reason: str = "Unknown", **extra_data: Any
@@ -411,10 +423,16 @@ class LifecycleEventPublisher:
             await self._nats.publish(subject, data_bytes)
             self._logger.warning("Published disconnected event to %s", subject)
         except Exception as e:
-            self._logger.error("Failed to publish disconnected event: %s", e, exc_info=True)
+            self._logger.error(
+                "Failed to publish disconnected event: %s", e, exc_info=True
+            )
 
     async def publish_group_restart(
-        self, reason: str, delay_seconds: int = 5, initiator: str | None = None, **extra_data: Any
+        self,
+        reason: str,
+        delay_seconds: int = 5,
+        initiator: str | None = None,
+        **extra_data: Any,
     ) -> None:
         """Publish groupwide restart notice to all Kryten services.
 
@@ -437,7 +455,9 @@ class LifecycleEventPublisher:
             data_bytes = json.dumps(payload).encode("utf-8")
             await self._nats.publish(subject, data_bytes)
             self._logger.warning(
-                "Published groupwide restart notice: %s (delay: %ss)", reason, delay_seconds
+                "Published groupwide restart notice: %s (delay: %ss)",
+                reason,
+                delay_seconds,
             )
         except Exception as e:
             self._logger.error("Failed to publish restart notice: %s", e, exc_info=True)

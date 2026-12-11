@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 import pytest
+
 from kryten.models import (
     ChangeMediaEvent,
     ChatMessageEvent,

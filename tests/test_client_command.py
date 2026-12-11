@@ -2,6 +2,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+
 from kryten.client import KrytenClient, build_command_subject
 
 
@@ -56,11 +57,15 @@ async def test_send_command_custom_channel():
     client._nats = AsyncMock()
 
     # Execute
-    await client.send_command("llm", "query", "hello", domain="custom.com", channel="mychan")
+    await client.send_command(
+        "llm", "query", "hello", domain="custom.com", channel="mychan"
+    )
 
     # Verify
     call_args = client._nats.publish.call_args
     payload = json.loads(call_args[0][1].decode("utf-8"))
     assert payload["meta"]["domain"] == "custom.com"
     assert payload["meta"]["channel"] == "mychan"
-    assert payload["meta"]["source"] == "kryten-client"  # Default when no service config
+    assert (
+        payload["meta"]["source"] == "kryten-client"
+    )  # Default when no service config
